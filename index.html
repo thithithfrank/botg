@@ -1554,9 +1554,15 @@ function tipArrow(x,y,t,c=aqua){
  line(x-9,y-6,x,y+1,c,4);line(x+9,y-6,x,y+1,c,4)
 }
 function ding(x,y,angle=0,k=1,rocket=false){
- ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(k,k)
+ const pulse=rocket==='pulse'
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(pulse?k*.87:k,k)
  if(rocket){
-  glow(-27,0,26,pink);line(-20,0,-40,0,'#ffb323',8);line(-20,0,-32,0,ivory,3)
+  if(pulse){
+   glow(-19,0,15,pink)
+   poly([-17,-5,-30,0,-17,5],'#ffb323',ivory,1.7)
+  }else{
+   glow(-27,0,26,pink);line(-20,0,-40,0,'#ffb323',8);line(-20,0,-32,0,ivory,3)
+  }
   line(-8,1,-20,-14,'#371730',6);line(-8,1,-20,14,'#371730',6)
  }
  const rim='#591239',rose='#ff4f9f'
@@ -2487,6 +2493,7 @@ Object.assign(Game.prototype,{
  orbitInit(arcade=false){
   this.marathon=arcade;this.spaceW=arcade?540:W;this.hull=3;this.wave=1
   this.sx=this.sy=this.spin=this.bank=this.score=this.yaw=this.cool=0
+  this.p.vx=this.p.vy=0;this.burn=this.braked=false
   this.p.x=this.spaceW/2;this.p.y=270
   if(arcade)this.secret=true
   this.stars=Array.from({length:112},(_,n)=>point(n*.71339%1,(n*n*.01139+n*.1356)%1))
@@ -2499,6 +2506,10 @@ Object.assign(Game.prototype,{
   this.sx*=k
   for(const v of [...this.pods,...this.boulders,this.extraPod,...this.shots])v.x*=k
   this.spaceW=width;this.p.x=width/2+this.sx
+ },
+ orbitBrake(){
+  this.p.vx=this.p.vy=0
+  this.burn=false;this.braked=true
  },
  nextWave(){
   const w=this.spaceW,n=this.wave,r=Math.min(18,n-1)
@@ -2531,20 +2542,26 @@ Object.assign(Game.prototype,{
    return
   }
   this.elapsed+=dt;this.waveTime+=dt
-  this.spin=approach(this.spin,k.x*3.86,dt*27)
+  const turn=k.x||0
+  if(!turn||turn*this.spin<=0)this.spin=turn*1.85
+  this.spin=approach(this.spin,turn*3.86,dt*29)
   this.yaw+=this.spin*dt
-  this.bank=approach(this.bank,k.x,dt*4)
+  this.bank=approach(this.bank,turn,dt*14)
   const c=Math.cos(this.yaw),s=Math.sin(this.yaw)
-  this.burn=k.y<-.3||k.jump
-  if(this.burn){p.vx+=c*dt*293;p.vy+=s*dt*293}
-  const drag=Math.max(1,Math.hypot(p.vx,p.vy)/248)*(k.y>.3?1+dt*7:1)
-  p.vx/=drag;p.vy/=drag
+  const thrust=k.y<-.3||!!k.jump
+  if(!thrust)this.braked=false
+  this.burn=thrust&&!this.braked&&!(k.y>.3)
+  if(this.burn){
+   const speed=Math.min(248,Math.max(62,Math.hypot(p.vx,p.vy))+dt*1550)
+   p.vx=c*speed;p.vy=s*speed
+  }else p.vx=p.vy=0
   this.sx=wrapSpace(this.sx+p.vx*dt,w);this.sy=wrapSpace(this.sy+p.vy*dt,H)
   p.x=w/2+this.sx;p.y=H/2+this.sy
   this.cool-=dt
   if((k.fire||p.attack>0)&&this.cool<=0){
    p.attack=0;this.cool=.185
-   this.shots.push(point(wrapSpace(this.sx+c*31,w),wrapSpace(this.sy+s*31,H),{vx:p.vx*.55+c*565,vy:p.vy*.55+s*565,yaw:this.yaw,life:1.02}))
+   const speed=Math.max(565,w*.64)
+   this.shots.push(point(wrapSpace(this.sx+c*36,w),wrapSpace(this.sy+s*36,H),{vx:c*speed,vy:s*speed,yaw:this.yaw,life:.5}))
    sound('throw')
   }
   const move=v=>{v.x=wrapSpace(v.x+dt*v.vx,w);v.y=wrapSpace(v.y+dt*v.vy,H)}
@@ -2555,9 +2572,8 @@ Object.assign(Game.prototype,{
    if(!this.freeze)move(b)
    const u=relPos(this,b)
    if(radiusOf(u)<b.r+12&&!p.immune&&!this.freeze){
-    const ang=Math.atan2(-u.y,-u.x)
-    p.vx=135*Math.cos(ang);p.vy=135*Math.sin(ang);p.immune=1.85
-    this.shake=.14;this.sparks(p.x,p.y,pink);sound('pop')
+    p.vx=p.vy=0;p.immune=1.85
+    this.sparks(p.x,p.y,pink);sound('pop')
     if(this.marathon){
      if(--this.hull<=0){this.dead=true;return}
      this.say('Hull hit!   /   '+this.hull+' left',1.15)
@@ -2587,7 +2603,8 @@ Object.assign(Game.prototype,{
    pod.taken=true;this.score+=this.marathon?100*this.wave+Math.max(0,150-Math.floor(this.waveTime*7)):[50,10,90][pod.k]
    if(this.marathon){this.count++;this.sparks(p.x,p.y,aqua,24);sound('bell');this.say('Wave '+this.wave+' clear!',.79)}
    else this.sidePrize(p.x,p.y)
-   this.finishing=.82;this.burn=false
+   this.finishing=.82;this.burn=false;this.spin=this.bank=p.vx=p.vy=0
+   this.shots.length=0
    if(!this.marathon&&this.count===3){this.finishing=1.36;this.say('G. 140     /     ROXY 150!',1.36)}
    if(this.marathon&&this.pods.length>2)this.pods.shift()
   }
@@ -2654,15 +2671,18 @@ function orbitView(a){
    img(['record','pearl','star'][o.k],x,y,37)
   }
  })
- for(const h of a.shots)tile(h,45,(x,y)=>{ctx.shadowColor='#ff408d';ding(x,y,h.yaw,.78,true)})
- tile({x:a.sx,y:a.sy},130,(x,y)=>{
+ for(const h of a.shots)tile(h,32,(x,y)=>{
+  ctx.save();ctx.shadowColor='#ff408d';ctx.globalAlpha=Math.min(1,h.life/.06)
+  ding(x,y,h.yaw,.74,'pulse');ctx.restore()
+ })
+ tile({x:a.sx,y:a.sy},78,(x,y)=>{
   ctx.save();ctx.translate(x,y)
   if(a.p.immune)dot(0,0,36,null,aqua)
   ctx.rotate(a.yaw)
   ctx.shadowColor=aqua
-  for(let j=0;j<6;j++)line(42+j*15,0,47+j*15,0,'#8afde99f',2)
-  if(a.burn)poly([-11,-8,-42-10*Math.sin(t*50),0,-11,8],pink,ivory,2)
-  ctx.scale(1,1-.27*Math.abs(a.bank))
+  if(a.cool<=0)for(let j=0;j<3;j++)line(42+j*12,0,46+j*12,0,'#8afde99f',2)
+  if(a.burn)poly([-11,-8,-35-4*Math.sin(t*35),0,-11,8],pink,ivory,2)
+  ctx.scale(1,1-.16*Math.abs(a.bank))
   poly([32,0,-23,-21,-14,0,-23,21],'#072138',aqua,3)
   poly([19,0,-13,-7,-8,0,-13,7],'#0b1629',ivory,1.8)
   line(-21,-19,-16,-8,pink,3);line(-21,19,-16,8,pink,3)
@@ -2977,12 +2997,12 @@ function map(b=save.step>=4){
 }
 function controls(i){
  if(onB(i))return (touch()?{
-  1:'Left and right turn. Hold thrust to fly, fire to shoot. Release thrust to coast. Tap the sky to brake.',
+  1:'Left and right turn. Hold Thrust to fly, release to stop. Hold Fire to shoot. Tap the sky to brake.',
   4:'Drag the stick to move. Tap Tune on a stone to change the tide.',
   5:'Use the stick to glide up, down and sideways. Hold Dive for speed.',
   6:'Steer with left and right. Tap jump to clear barriers.'
  }:{
-  1:'Turn with ← → or A D. Thrust with ↑ or W. Hold Space or X to fire. Down brakes.',
+  1:'Turn with ← → or A D. Hold ↑ or W to fly, release to stop. Hold Space or X to fire. Down brakes.',
   4:'WASD or arrows to walk. Space or X plays the whistle.',
   5:'WASD or arrows to steer and lift. Hold Space or X to dive.',
   6:'Steer with ← → or A D. Jump with Space or ↑.'
@@ -4251,12 +4271,12 @@ const carts=(()=>{
  const space={
   name:'The Big Bang',color:ice,pad:'ship',act:'Fire',
   task:'Shoot the pod, then fly into the prize. Cross any edge to wrap. Clear three waves for the token. Keep flying for a high score.',
-  hint:'Left / right turn · Up thrusts · Down brakes · Space fires',
+  hint:'← → turn · Hold ↑ to fly · Release to stop · Space fires',
   intro:'Goldie took the limiter off. The rocks get faster, then they start having babies.',
   win:'Goldie shuts the cash drawer. “Right. You’ve won enough toys.”',
   init(a){a.ship=new Game(1);a.ship.orbitInit(true);a.ship.msgT=0;a.tag='Wave 1';a.ship.msg=''},
   input(a,k){if(k==='act')a.ship.blade()},
-  point(a,x,y,press){if(press){a.ship.p.vx=0;a.ship.p.vy=0}},
+  point(a,x,y,press){if(press)a.ship.orbitBrake()},
   tick(a,dt,u){
    const g=a.ship
    g.step(dt,{x:dx(u),y:dy(u),fire:u.act})
@@ -4436,7 +4456,7 @@ const coinop=(()=>{
   root.style.setProperty('--cab',cart.color)
   $('arcCard').innerHTML=`<div class="arcMini"><canvas id="miniMarq" width="360" height="171"></canvas></div><h3>${cart.name}</h3><small>Best  ${String(game.best).padStart(5,'0')}</small><p>${cart.task}</p>`
   paint($('miniMarq').getContext('2d',{alpha:false}),240,()=>eightBit.cover(i,1.1))
-  const fingerTips=['Hop with the pad or swipe. Brake stops traffic.','Swipe or tap a turn. Bass stuns the bouncers.','Drag to move. Smash just before the disc lands.','Tap a toad to shoot. Spare Cluck.','Tap to serve, then drag the paddle.','Swipe to turn. Hold Slow for tight corners.','Tap when the two layers line up.','Tap the drink marked Serve.','Turn left or right. Hold Thrust to fly. Tap the sky to brake.']
+  const fingerTips=['Hop with the pad or swipe. Brake stops traffic.','Swipe or tap a turn. Bass stuns the bouncers.','Drag to move. Smash just before the disc lands.','Tap a toad to shoot. Spare Cluck.','Tap to serve, then drag the paddle.','Swipe to turn. Hold Slow for tight corners.','Tap when the two layers line up.','Tap the drink marked Serve.','Turn left or right. Hold Thrust to fly. Release to stop.']
   $('arcLegend').textContent=touch()?fingerTips[i]:cart.hint
   screen.setAttribute('aria-label',cart.name+'. '+cart.task)
   screen.className=cart.aim?'targetScreen':cart.point?'dragScreen':''
@@ -4733,7 +4753,7 @@ Array.from($('dancepad').children).forEach((b,j)=>{
  b.onclick=e=>{if(e.detail===0&&mode==='play'&&run?.i===9)run.danceTap(j)}
 })
 $('play').onpointerdown=e=>{
- if(mode==='play'&&run?.i===1){run.p.vx=run.p.vy=0;run.say('Brakes on!',.7);return}
+ if(mode==='play'&&run?.i===1){run.orbitBrake();run.say('Brakes on!',.7);return}
  if(mode!=='play'||run?.i!==9)return
  const rect=$('play').getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width*960
  if(x>=240&&x<=720)run.danceTap(clamp(Math.floor((x-240)/120),0,3))
