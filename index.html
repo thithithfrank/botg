@@ -1404,6 +1404,60 @@ body{position:fixed;inset:0}
  #panel.bookSections.snug .sub{font-size:1em;line-height:1.36}
 }
 
+
+.tune{
+ --accent:var(--cab,var(--blue));
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;
+ max-width:440px;margin:12px auto 0;padding:10px 12px 4px;
+ border:1px solid #ffffff30;border-radius:10px;background:#03091a9e;
+ color:var(--paper);font:700 17px/1.1 Cond,sans-serif
+}
+.tune span{display:flex;align-items:center;justify-content:space-between;letter-spacing:.055em;text-transform:uppercase}
+.tune output{color:var(--accent);letter-spacing:.025em;font-variant-numeric:tabular-nums}
+.tune em{grid-column:1/-1;color:var(--gold);font:700 13px/1 Text,Arial,sans-serif}
+.tune input{
+ -webkit-appearance:none;appearance:none;cursor:pointer;touch-action:none;min-width:0;
+ width:100%;height:44px;margin:0;border:0;padding:0;accent-color:var(--accent);
+ background:linear-gradient(#fff8,#fff8) center/2px 14px no-repeat,
+ linear-gradient(to right,var(--accent) var(--fill),#626380 var(--fill)) center/100% 6px no-repeat
+}
+.tune input::-webkit-slider-thumb{
+ -webkit-appearance:none;appearance:none;width:26px;height:26px;border-radius:50%;
+ background:var(--accent);border:3px solid var(--paper);box-shadow:0 0 0 2px #090e21,0 2px 8px #000a
+}
+.tune input::-moz-range-thumb{
+ width:20px;height:20px;border-radius:50%;background:var(--accent);
+ border:3px solid var(--paper);box-shadow:0 0 0 2px #090e21,0 2px 8px #000a
+}
+.tune input:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:4px}
+#arcade #arcNotice .tune button,#panel .tune button{
+ grid-column:2;grid-row:1/3;min-height:44px;padding:0 11px;margin:0;
+ background:#ffffff09;border:1px solid #ffffff52;color:var(--paper);
+ border-radius:8px;font:700 16px/1 Cond,sans-serif;letter-spacing:.05em;text-transform:uppercase
+}
+#panel.compact .tune{margin-top:5px;padding:6px 10px 0;font-size:16px}
+#arcade .adjustable>div{margin-top:12px}
+@media(orientation:landscape) and (max-height:620px){
+ .tune,#panel.compact .tune{
+  grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;
+  padding:2px 8px;margin:4px auto 0;font-size:15px
+ }
+ .tune span{flex-direction:column}
+ #arcade #arcNotice .tune button,#panel .tune button{grid-column:3;grid-row:1;min-height:40px}
+ #arcade .adjustable>div{margin-top:6px}
+ #arcade .coinBox.adjustable{padding-block:6px}
+ #panel.adjustable.snug .split{display:block}
+ #panel.adjustable.snug .split .poster{position:absolute;inset:0;opacity:.1;margin:0;z-index:-1}
+}
+@media(orientation:landscape) and (max-height:340px){
+ #panel.adjustable.snug .split .said .face{display:none}
+ #panel.adjustable.snug .split .said strong{display:inline}
+ #panel.adjustable.snug .split>div>p{margin-block:.2em}
+ #panel.adjustable.snug .split .tune{margin-top:2px}
+}
+@media(orientation:portrait) and (max-height:630px){
+ #panel.adjustable.snug .split .poster{position:absolute;inset:0;opacity:.1;margin:0;z-index:-1}
+}
 </style>
 </head>
 <body data-view="loading">
@@ -1609,6 +1663,57 @@ function lyricAt(t){
  const phrase=clamp(t-1.75,0,22.48),j=Math.floor(phrase/4.5)
  return t<1.75?band():lyric(j,phrase%4.5>=2.25)
 }
+
+const sensitivity=(()=>{
+ const values=new Map(),temporary=new Set()
+ const key=id=>'botg-sensitivity-v1:'+id
+ const valid=n=>Number.isInteger(n)&&n>=50&&n<=150
+ function read(id){
+  if(!values.has(id)){
+   let n
+   try{n=Number(localStorage.getItem(key(id)))}catch{temporary.add(id)}
+   values.set(id,valid(n)?n:100)
+  }
+  return values.get(id)
+ }
+ function set(id,n){
+  if(!id||!valid(n))return
+  values.set(id,n)
+  try{
+   localStorage.setItem(key(id),String(n))
+   temporary.delete(id)
+  }catch{temporary.add(id)}
+ }
+ function control(id){
+  if(!id)return ''
+  const n=read(id)
+  return `<section class="tune" data-tune="${id}">
+   <span>Sensitivity <output>${n}%</output></span>
+   <input type="range" min="50" max="150" step="1" value="${n}" aria-label="Sensitivity" aria-valuetext="${n}%" style="--fill:${n-50}%">
+   <button type="button" aria-label="Reset sensitivity to 100%">Reset</button>
+   <em role="status"${temporary.has(id)?'':' hidden'}>This session only</em>
+  </section>`
+ }
+ function adjust(input,n){
+  const box=input.closest('[data-tune]'),id=box.dataset.tune
+  set(id,n)
+  if(input.valueAsNumber!==n)input.value=n
+  input.style.setProperty('--fill',(n-50)+'%')
+  input.setAttribute('aria-valuetext',n+'%')
+  box.querySelector('output').textContent=n+'%'
+  box.querySelector('em').hidden=!temporary.has(id)
+ }
+ function bind(){
+  document.addEventListener('input',e=>{
+   if(e.target.matches('.tune input'))adjust(e.target,e.target.valueAsNumber)
+  })
+  document.addEventListener('click',e=>{
+   const reset=e.target.closest('.tune button')
+   if(reset)adjust(reset.closest('.tune').querySelector('input'),100)
+  })
+ }
+ return {scale:id=>read(id)/100,control,bind,set}
+})()
 
 
 let mixer,bus
@@ -2557,7 +2662,7 @@ Object.assign(missions,{
   find:'The girl before us',discovery:'The choir wall slides open. Inside, one photo. Goldie in the sequin jacket she lent Roxy for their first gig, hugging a reel of tape. On the back, “My first solo. Listening booth, far side of the gorge.”',
   aside:'I thought she bought the Hen because she loved bars. She bought it because the bars wouldn’t book her.',
   banter:['Low note   /   Through the arch!','High note   /   One courtyard left.','Mid note   /   Give the high one an encore.']},
- 5:{title:'Lover’s Leap',type:'Wingsuit',scene:'sky',hero:'glide',x:74,y:37,job:'Reach the listening booth',item:'Hoops',friend:0,secret:'The Mile High Club',
+ 5:{title:'Lover’s Leap',tuning:'lovers-leap',type:'Wingsuit',scene:'sky',hero:'glide',x:74,y:37,job:'Reach the listening booth',item:'Hoops',friend:0,secret:'The Mile High Club',
   brief:'The cable car is a rusted bucket over open air. The rescue locker has a red wingsuit and a note in Goldie’s hand. “Aim for the brass hoops. I want my jacket back.”',
   line:'My mother said I’d fall for a woman in a bar. Lovely to finally have the details.',
   guide:'Step off the cliff. Bank and glide through three gold hoops to power the landing lights. Avoid red warning balloons. Tuck for speed, then spread your wings to steer. Missed hoops circle back.',
@@ -2566,7 +2671,7 @@ Object.assign(missions,{
   find:'Return to sender',discovery:'The landing lights guide Roxy to a tape in a red dispatch tin. Goldie’s voice fills the booth, gets to the high note and cracks. Laughter. Then her voice again. “I’ll just do the books.”',
   aside:'I know that laugh. It’s mine. She walked in on us reading a filthy postcard. Oh God. She thought we were laughing at her.',
   banter:['One light on. Keep gliding!','Two down. Watch the balloons.','The booth is lit! Fly to the landing pad.']},
- 6:{title:'The Velvet Express',type:'Tube race',scene:'club',hero:'kart0',x:52,y:71,job:'Bring her voice home',item:'Seals',friend:1,secret:'The Rear Ender',
+ 6:{title:'The Velvet Express',tuning:'velvet-express',type:'Tube race',scene:'club',hero:'kart0',x:52,y:71,job:'Bring her voice home',item:'Seals',friend:1,secret:'The Rear Ender',
   brief:'The return tube once shot records straight to the DJ booth at the Hen. Tonight it’s carrying a reel, a woman in a mail cart and an apology ten years overdue. Queenie gets on the radio.',
   line:'The brake is between your legs. If it hums, that’s the wrong lever.',
   guide:'Race along the inside of the tube. Steer through three gold postmarks to route the tape. Dodge striped barriers or jump over them. Blue strips give a boost. Finish fast for a personal best.',
@@ -2771,10 +2876,11 @@ Object.assign(Game.prototype,{
   const breeze=this.z>920&&this.z<1950&&!this.freeze?.17*Math.sin(this.z*.012):0
   this.bank=approach(this.bank,k.x,dt*3.7)
   // Bank gently near center and settle quickly after a correction.
-  const steering=k.x*(.7+.3*Math.abs(k.x))
+  const gain=sensitivity.scale(this.m.tuning)
+  const steering=k.x*(.7+.3*Math.abs(k.x))*gain
   const settle=Math.abs(k.x)<.08||k.x*this.sway<0
   this.sway+=((steering*1.4+breeze)-this.sway)*dt*(settle?15:tuck?4:7.5)
-  this.lift+=((k.y*1.61+(tuck?.72:.13))-this.lift)*dt*5
+  this.lift+=((k.y*1.61*gain+(tuck?.72:.13))-this.lift)*dt*5
   this.lr=clamp(this.lr+this.sway*dt,-1,1)
   this.alt=clamp(this.alt+this.lift*dt,-.97,1)
   this.z+=dt*this.speed
@@ -2829,7 +2935,7 @@ Object.assign(Game.prototype,{
   for(const key of ['lag','boost'])this[key]=Math.max(0,this[key]-dt)
   const mx=this.lag?65:this.boost?210:126+this.z/152
   this.speed=approach(this.speed,mx,dt*91)
-  this.slide=steeringRate(this,axis,dt,1.04,2.44)
+  this.slide=steeringRate(this,axis,dt,1.04,2.44)*sensitivity.scale(this.m.tuning)
   this.roll=clamp(this.roll+this.slide*dt,-1.23,1.23)
   const jump=k.y<-.25||k.jump
   if(!this.hop&&(p.jump>0||jump&&!this.wasUp)){this.lift=449;p.jump=0;sound('jump')}
@@ -3510,6 +3616,7 @@ function dialog(kind,html,handlers={},cls=''){
  clearTimeout(casinoTimer);clearPad();mode=kind;document.body.dataset.view=mode
  $(base).inert=true;$('tools').hidden=true;shade.hidden=false
  panel.className=cls;panel.innerHTML=html;panel.scrollTop=0;actions=handlers
+ panel.classList.toggle('adjustable',!!panel.querySelector('.tune'))
  fitDialog();panel.focus({preventScroll:true})
  if(run&&base==='field')draw(run)
  volume()
@@ -3621,7 +3728,7 @@ function brief(i){
  if(save.phase==='found'){reveal();return}
  const backFromBrief=practice?sideMenu:map
  infoPage('brief',head((practice?'Practice   /   ':partyTag())+numberOf(i)+'   /   '+m.title,m.job)+
- `<p>${i===9&&save.lead?'Goldie waits in the wings. Nyx drops the needle. Play the set and listen for the whistle tune in the last chorus. The floor under Cluck is already shaking.':m.brief}</p>`+says(m.friend,m.line)+`<p class="jobs">${m.guide}</p><p class="sub">${controls(i)}</p>`+
+ `<p>${i===9&&save.lead?'Goldie waits in the wings. Nyx drops the needle. Play the set and listen for the whistle tune in the last chorus. The floor under Cluck is already shaking.':m.brief}</p>`+says(m.friend,m.line)+`<p class="jobs">${m.guide}</p><p class="sub">${controls(i)}</p>`+sensitivity.control(m.tuning)+
  row(main(save.party>1?'Player '+(j%save.party+1)+' • Go':'Let’s go'),button('back',practice?'Side B':'Map','link'))+
  row(button('book','Clue book','link'),save.party>1?button('dare','Table dare','link'):''),
  {go:()=>launch(i),back:backFromBrief,book:()=>journal(()=>brief(i)),dare:()=>tableDare(i,()=>brief(i))},poster(m.scene,m.hero))
@@ -3674,7 +3781,7 @@ function pauseCard(){
  const a=run,i=a.i
  const find=(i===0||i===2)&&a.count<3
  dialog('pause',head('Paused    /    '+a.m.title,a.m.job)+`<p>${a.m.guide}</p><p class="quote">${controls(i)}</p>
- <p class="sub">${a.money} tips   ·   ${a.secret?'Lucky dick found':'Lucky dick still hidden'}</p>`+
+ <p class="sub">${a.money} tips   ·   ${a.secret?'Lucky dick found':'Lucky dick still hidden'}</p>`+sensitivity.control(a.m.tuning)+
  row(main('Resume'),button('book','Clue book'),button('backMap',practice?'Side B':'Map'))+
  row(button('restart','Restart','link'),find?button('find',i===0?'Find scrap':'Find pearl','link'):'',i!==9?button('lift','Call Cluck','link'):'',button('mute',save.muted?'Sound off':'Sound on','link')),
  {go:play,back:play,restart:()=>confirmLeave(()=>launch(i,a.assist,a.encore),'Restart this leg?',pauseCard),backMap:()=>confirmLeave(map,practice?'Return to Side B?':'Return to the map?',pauseCard),book:()=>journal(pauseCard),mute:()=>{toggleAudio();pauseCard()},
@@ -5710,7 +5817,7 @@ const carts=(()=>{
  function paddle(a,dt,u){
   const speed=steeringRate(a,a.pointer?0:dx(u)||a.steerTap||0,dt,165,420)
   a.steerTap=0
-  positionBat(a,a.x+speed*dt)
+  positionBat(a,a.x+speed*dt*sensitivity.scale(a.tuning))
  }
  // Grab anywhere without recentering. A small moving dead zone suppresses thumb jitter.
  function moveBat(a,x,y,down,contact){
@@ -5723,7 +5830,7 @@ const carts=(()=>{
   }
   if(!contact||a.pointer!==contact)return
   const grip=clamp(contact.grip,x-2.5,x+2.5)
-  positionBat(a,a.x+(grip-contact.grip)*.83)
+  positionBat(a,a.x+(grip-contact.grip)*.83*sensitivity.scale(a.tuning))
   contact.grip=grip
  }
  function dropBat(a,contact){
@@ -5745,7 +5852,7 @@ const carts=(()=>{
   if((b.x<12&&b.vx<0)||(b.x>528&&b.vx>0)){b.vx=-b.vx;pongSound(0)}
  }
  const slap={
-  name:'Disc Slap',color:'#f974bc',pad:'lr',act:'Smash',point:moveBat,release:dropBat,cancel:dropBat,
+  name:'Disc Slap',tuning:'disc-slap',color:'#f974bc',pad:'lr',act:'Smash',point:moveBat,release:dropBat,cancel:dropBat,
   finger:'Slide anywhere to move. Tap Smash just before impact.',
   task:'First to five takes the table. Beat the house players one by one. Aim off the paddle edges and time your Smash.',
   hint:'Drag or move left / right · Space to smash',
@@ -5883,7 +5990,7 @@ const carts=(()=>{
  }
 
  const bust={
-  name:'Brick Tease',color:'#ff8077',pad:'lr',act:'Serve',point:moveBat,release:dropBat,cancel:dropBat,
+  name:'Brick Tease',tuning:'brick-tease',color:'#ff8077',pad:'lr',act:'Serve',point:moveBat,release:dropBat,cancel:dropBat,
   finger:'Tap to serve. Slide anywhere to move the paddle.',
   task:'Break the marquee. Catch a gem for a second ball or a star for a wider paddle. Striped lights need two hits.',
   hint:'Drag or move left / right · Space to serve',
@@ -6182,6 +6289,7 @@ const carts=(()=>{
  for(const c of list){
   const start=c.init
   c.init=a=>{
+   if(c.tuning)a.tuning=c.tuning
    a.stage=a.stage||1
    a.heat=1-6/(a.stage+5)
    start(a)
@@ -6524,7 +6632,7 @@ const coinop=(()=>{
   const first=click('go',cart.dial&&ready?'Draw':resume?'Resume L'+game.stage:ready?'Play':paused?'Resume':'Play again','coinPlay')
   const second=cart.dial&&ready?click('stars','Stars L'+game.stage,'coinMore'):resume?click('fresh','New run','coinMore'):click('all','Games','coinMore')
   const exit=level==='lost'?click('title','Title','coinMore'):''
-  n.innerHTML='<div class="coinBox"><small>'+top+'</small><h2>'+head+'</h2>'+tagline+'<p>'+body+'</p><div>'+first+second+exit+'</div></div>'
+  n.innerHTML='<div class="coinBox'+(cart.tuning?' adjustable':'')+'"><small>'+top+'</small><h2>'+head+'</h2>'+tagline+'<p>'+body+'</p>'+sensitivity.control(cart.tuning)+'<div>'+first+second+exit+'</div></div>'
  }
  function go(){
   if(level==='lobby'){load(selection);return}
@@ -6850,7 +6958,7 @@ function watchViewport(){
  v?.addEventListener('resize',queue)
  // Only handle a drag here. Taps, simultaneous flippers and drawing use pointer events.
  $('game').addEventListener('touchmove',e=>{
-  if(e.cancelable&&!e.target.closest('#panel.scrollFallback'))e.preventDefault()
+  if(e.cancelable&&!e.target.closest('#panel.scrollFallback,.tune input'))e.preventDefault()
  },{passive:false})
  if(window.ResizeObserver){
   const observer=new ResizeObserver(fitCabinet)
@@ -7039,9 +7147,11 @@ function command(id){
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b&&!b.disabled)command(b.dataset.do)})
+sensitivity.bind()
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  const k=e.code
+ if(e.target.matches?.('.tune input')&&(k.startsWith('Arrow')||['Home','End','PageUp','PageDown'].includes(k)))return
  if(coinop.key(e))return
  if(mode==='victory'&&k==='KeyM'&&!e.repeat){toggleAudio();return}
  if(mode==='play'){
